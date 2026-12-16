@@ -281,7 +281,7 @@ function flush(f){
   chain[f]=(chain[f]||Promise.resolve()).then(async()=>{
     const d=pending[f];if(!d)return;delete pending[f];
     await ensureDay(f);
-    try{await S.db.doc('dias/'+f).set(d);status('Guardado')}catch(e){note('No se pudo guardar, revisa tu internet.')}
+    try{await S.db.doc('dias/'+f).set(d)}catch(e){note('No se pudo guardar, revisa tu internet.')}
   });
 }
 
@@ -558,6 +558,7 @@ function vAvisos(){
     <label class="chk"><input type="checkbox" id="avDeberes" ${c.avDeberes?'checked':''}> Avisarme de entregas</label>
     <div class="avis">${tm('deberesAntes',c.deberesAntes,'El día anterior a las')}${tm('deberesHoy',c.deberesHoy,'El mismo día a las')}</div></section>
   </div>
+  <section class="card" style="margin-top:16px"><h3>Copia de seguridad</h3><p class="muted" style="margin:0 0 12px">Todo se guarda solo en tu cuenta y en este dispositivo. Si quieres una copia extra de tu diario y todo lo demás, descárgala aquí de vez en cuando.</p><button class="ghost" data-act="export">Descargar copia de mis datos</button></section>
   <p class="muted" style="margin:24px 0 0">Conectada como ${esc(window.MV.email||'')} · <a href="#" data-act="logout">Cerrar sesión</a></p>`;
 }
 
@@ -580,6 +581,9 @@ function render(force){
 document.addEventListener('focusout',()=>setTimeout(()=>{if(S.dirty&&!$('#main').contains(document.activeElement))render(true)},0));
 function route(){const h=location.hash.slice(1);S.view=VIEWS[h]?h:'hoy';scrollTo(0,0);render(true);if(S.view==='avisos')refreshPush()}
 addEventListener('hashchange',route);
+// si cierras la app justo después de escribir, guarda al instante
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')for(const f of Object.keys(pending)){clearTimeout(timers[f]);flush(f)}});
+addEventListener('pagehide',()=>{for(const f of Object.keys(pending)){clearTimeout(timers[f]);flush(f)}});
 async function refreshPush(){try{S.pushSt=await window.MV.pushState()}catch(e){S.pushSt='nosoporta'}later()}
 
 /* ---------- events ---------- */
@@ -618,6 +622,7 @@ document.addEventListener('click',async e=>{
   else if(a==='pushOn'){b.disabled=true;b.textContent='Activando…';try{S.pushSt=await window.MV.enablePush();if(S.pushSt==='activo')note('Listo, los avisos están activados 💜');else if(S.pushSt==='denegado')note('No diste permiso. Puedes activarlo en Ajustes.')}catch(err){note('No se pudo activar los avisos.')}render(true)}
   else if(a==='pushTest'){b.disabled=true;note('Enviando…');note(await window.MV.testPush()?'Te mandé un aviso de prueba. Debería llegar en unos segundos.':'No se pudo mandar el aviso de prueba.');b.disabled=false}
   else if(a==='reload'){location.reload()}
+  else if(a==='export'){window.MV.exportAll();note('Copia descargada')}
   else if(a==='logout'){e.preventDefault();window.MV.signOut()}
 });
 $('#lb').addEventListener('click',()=>$('#lb').close());

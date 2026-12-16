@@ -24,16 +24,43 @@
   const cmp = (a, op, b) => op === '>=' ? a >= b : op === '<=' ? a <= b : op === '>' ? a > b : op === '<' ? a < b : op === '==' ? a === b : true;
   const docSnap = (c, i) => { const d = cache.get(key(c, i)); return { id: i, exists: d !== undefined, data: () => clone(d), metadata: { fromCache } } };
 
+  /* Bandeja de salida: cada cambio se guarda primero en el dispositivo y luego se sube.
+     Si no hay internet, se queda guardado y se sube solo cuando vuelva. Nunca se pierde. */
+  const OB = 'mv-outbox-v1';
+  let outbox = {};
+  try { outbox = JSON.parse(localStorage.getItem(OB) || '{}') || {} } catch (e) {}
+  const saveOutbox = () => { try { localStorage.setItem(OB, JSON.stringify(outbox)) } catch (e) {} };
+  let flushing = null;
+  function onStatus(t) { const el = document.getElementById('status'); if (el) el.textContent = t }
+  async function flushOutbox() {
+    if (flushing || !uid) return flushing;
+    flushing = (async () => {
+      for (const k of Object.keys(outbox)) {
+        const o = outbox[k]; if (o.uid !== uid) continue;
+        const r = o.del ? await sb.from('docs').delete().match({ owner: uid, col: o.col, id: o.id })
+                        : await sb.from('docs').upsert({ owner: uid, col: o.col, id: o.id, data: o.data, updated_at: new Date(o.t).toISOString() });
+        if (r.error) { onStatus('Guardado en tu dispositivo · se sube cuando haya internet'); return false }
+        if (outbox[k] === o) { delete outbox[k]; saveOutbox() }
+      }
+      return true;
+    })().finally(() => { flushing = null });
+    return flushing;
+  }
+  function queue(col, id, data, del) {
+    outbox[key(col, id)] = { uid, col, id, data, del: !!del, t: Date.now() }; saveOutbox();
+    try { localStorage.setItem(LS, JSON.stringify({ uid, rows: [...cache] })) } catch (e) {}
+    flushOutbox().then(ok => { if (ok) onStatus('Guardado') }).catch(() => onStatus('Guardado en tu dispositivo · se sube cuando haya internet'));
+  }
   async function write(col, id, data) {
-    data = clone(data); cache.set(key(col, id), data); saveLocal(); notify(col);
-    const { error } = await sb.from('docs').upsert({ owner: uid, col, id, data, updated_at: new Date().toISOString() });
-    if (error) throw error;
+    data = clone(data); cache.set(key(col, id), data); notify(col); queue(col, id, data, false);
   }
   async function remove(col, id) {
-    cache.delete(key(col, id)); saveLocal(); notify(col);
-    const { error } = await sb.from('docs').delete().match({ owner: uid, col, id });
-    if (error) throw error;
+    cache.delete(key(col, id)); notify(col); queue(col, id, null, true);
   }
+  // lo que todavía no se subió gana sobre lo que viene del servidor
+  function applyOutbox() { for (const o of Object.values(outbox)) if (o.uid === uid) { if (o.del) cache.delete(key(o.col, o.id)); else cache.set(key(o.col, o.id), o.data) } }
+  setInterval(() => { if (Object.keys(outbox).length) flushOutbox() }, 20000);
+  addEventListener('online', () => flushOutbox());
   function docRef(col, id) {
     return {
       id,
@@ -77,13 +104,14 @@
     for (const [k, v] of fresh) { const o = cache.get(k); if (o === undefined || stable(o) !== stable(v)) changed.add(k.split('/')[0]) }
     for (const k of cache.keys()) if (!fresh.has(k)) changed.add(k.split('/')[0]);
     cache.clear(); for (const [k, v] of fresh) cache.set(k, v);
+    applyOutbox();
     const wasCache = fromCache; fromCache = false; saveLocal();
     if (wasCache) notify(); else for (const c of changed) notify(c);
   }
   function live() {
     sb.channel('docs-' + uid).on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: 'owner=eq.' + uid }, p => {
       if (p.eventType === 'DELETE') { if (p.old && p.old.col) { cache.delete(key(p.old.col, p.old.id)); notify(p.old.col) } else pullAll().catch(() => {}) }
-      else { const r = p.new, k = key(r.col, r.id); if (stable(cache.get(k)) === stable(r.data)) return; cache.set(k, r.data); notify(r.col) }
+      else { const r = p.new, k = key(r.col, r.id); if (outbox[k]) return; if (stable(cache.get(k)) === stable(r.data)) return; cache.set(k, r.data); notify(r.col) }
       saveLocal();
     }).subscribe();
     let lastPull = Date.now();
@@ -166,10 +194,10 @@
     if (had) {
       // abre al instante con lo guardado en el dispositivo y se actualiza por detrás
       live(); resolveReady();
-      pullAll().catch(() => {});
+      flushOutbox().finally(() => pullAll().catch(() => {}));
       return;
     }
-    try { await pullAll() } catch (e) { uid = null; setTimeout(() => start2(session), 4000); return }
+    try { await flushOutbox(); await pullAll() } catch (e) { uid = null; setTimeout(() => start2(session), 4000); return }
     live(); resolveReady();
   }
   const start2 = s => start(s);
@@ -181,6 +209,11 @@
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
-  window.MV = { sb, blobUrl, pushState, enablePush, testPush, isIOS, standalone, signOut: () => sb.auth.signOut() };
+  function exportAll() {
+    const o = {}; for (const [k, v] of cache) { const [c, ...i] = k.split('/'); if (c === 'avisos' || c === 'push') continue; (o[c] = o[c] || {})[i.join('/')] = v }
+    const b = new Blob([JSON.stringify({ app: 'Mi vida', fecha: new Date().toISOString(), datos: o }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'mi-vida-copia-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 2000);
+  }
+  window.MV = { sb, blobUrl, exportAll, pendientes: () => Object.keys(outbox).length, pushState, enablePush, testPush, isIOS, standalone, signOut: () => sb.auth.signOut() };
   window.claude = { use: async name => { await ready; return name === 'db' ? db : name === 'assets' ? assets : null } };
 })();
