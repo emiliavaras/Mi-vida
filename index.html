@@ -200,6 +200,8 @@ details summary{cursor:pointer}
 .chk{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15px;min-height:44px}
 .chk input{width:22px;height:22px;min-height:22px;accent-color:#6f52cf}
 .bell{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.55)}
+.sw{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.swi{display:inline-flex;cursor:pointer}.swi input[type=radio]{position:absolute;opacity:0;width:1px;height:1px;min-height:0}.swi span{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;border:2px solid rgba(0,0,0,.06);font-size:11px;font-weight:700;color:#221a33}.swi.auto span{width:auto;padding:0 10px;border-radius:999px}.swi input:checked+span,.swi input:checked+.swc{outline:3px solid var(--ink);outline-offset:2px}.swc{width:36px;height:36px;min-height:36px;padding:0;border-radius:50%;border:0;background:conic-gradient(#ffb6d0,#fff0a0,#b8f0d8,#a8dcff,#c9b6ff,#ffb6d0);overflow:hidden}.swc::-webkit-color-swatch-wrapper{padding:0}.swc::-webkit-color-swatch{border:0;border-radius:50%;opacity:.0}
+.blk,.ev.tap{cursor:pointer}
 .avis{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));margin-top:12px}
 </style>
 <script src="lib/supabase.js"></script>
@@ -246,6 +248,9 @@ const BOARDS=['Pintar / dibujar','Fotografía','Comprar','Ropa','Decoración','O
 const FEEL=['Con energía','Llena','Bien','Cansada','Hinchada','Con náuseas','Con ansiedad','Con hambre'];
 const MOODS=[['1','Muy mal'],['2','Mal'],['3','Normal'],['4','Bien'],['5','Increíble']];
 const CATS=[['Estudio','#c9b6ff'],['Gym','#fff0a0'],['Personal','#ffb6d0'],['Salud','#b8f0d8'],['UEES','#a8dcff'],['Creative','#ffd2b0'],['Shopping','#e0c8ff'],['Otro','#d9d6e0']];
+const PALETTE=['#c9b6ff','#e0c8ff','#ffb6d0','#ffc8dd','#a8dcff','#bfe9ff','#fff0a0','#ffe3a3','#b8f0d8','#c8f2c2','#ffd2b0','#f7c6a3','#d9d6e0','#f2b5b5'];
+const picker=(name,sel,auto)=>`<div class="sw" role="radiogroup" aria-label="Color"><label class="swi auto" title="Automático"><input type="radio" name="${name}" value="" ${!sel?'checked':''}><span style="background:${esc(auto)}">Auto</span></label>${PALETTE.map(c=>`<label class="swi"><input type="radio" name="${name}" value="${c}" ${sel===c?'checked':''}><span style="background:${c}"></span></label>`).join('')}<label class="swi" title="Otro color"><input type="radio" name="${name}" value="custom" ${sel&&!PALETTE.includes(sel)?'checked':''}><input type="color" class="swc" style="${sel&&!PALETTE.includes(sel)?'background:'+esc(sel):''}" data-for="${name}" value="${esc(sel&&!PALETTE.includes(sel)?sel:'#c9b6ff')}" aria-label="Elegir otro color"></label></div>`;
+const pickVal=name=>{const r=document.querySelector(`input[name="${name}"]:checked`);if(!r)return '';if(r.value==='custom')return document.querySelector(`.swc[data-for="${name}"]`).value;return r.value};
 const catColor=c=>(CATS.find(x=>x[0]===c)||CATS[CATS.length-1])[1];
 const AVISOS=[[-1,'Sin aviso'],[0,'A la hora'],[5,'5 min antes'],[10,'10 min antes'],[15,'15 min antes'],[30,'30 min antes'],[45,'45 min antes'],[60,'1 hora antes'],[90,'1 hora y media antes'],[120,'2 horas antes'],[1440,'1 día antes']];
 const avLabel=m=>(AVISOS.find(a=>a[0]===+m)||[0,m+' min antes'])[1];
@@ -303,6 +308,8 @@ const blob=id=>window.MV.blobUrl(id);
 const matById=id=>S.materias.find(m=>m.id===id);
 const matName=id=>matById(id)?.nombre||'Sin materia';
 const matColor=id=>matById(id)?.color||'#d9d6e0';
+const clsColor=c=>c.color||matColor(c.materia);
+const evColor=e=>e.color||catColor(e.cat);
 const dueLabel=f=>{const t=today();if(f===t)return 'Hoy';if(f===addD(t,1))return 'Mañana';if(f<t)return 'Atrasado · '+short(f);return short(f)};
 const clsAviso=c=>c.aviso===''||c.aviso==null?+S.cfg.avisoClases:+c.aviso;
 const evAviso=e=>e.aviso===''||e.aviso==null?+S.cfg.avisoEventos:+e.aviso;
@@ -328,21 +335,24 @@ function vHoy(){
       ${due.length?`<ul class="list">${due.map(dueLi).join('')}</ul>`:`<p class="muted">Nada pendiente en los próximos 7 días.</p>`}
     </section>
   </div>
-  ${evForm()}
+  ${S.editEv||S.editCls?'':evForm()}
   <section class="card"><div class="sec" style="margin:0 0 12px"><h3 style="margin:0">Inspo reciente</h3><a href="#creative">Ver todo</a></div>
     ${S.inspo.length?`<div class="strip">${S.inspo.slice(0,12).map(p=>`<img src="${esc(blob(p.assetId))}" alt="${esc(p.nota||'Inspo')}" data-act="zoom" loading="lazy">`).join('')}</div>`:`<p class="muted">Todavía no hay fotos. Sube tu primera inspo en <a href="#creative">Creative outlet</a>.</p>`}
   </section></div>
   <aside class="rcol card">${monthCal()}<div style="margin-top:18px">${timeline(S.selDate)}</div></aside></div>`;
 }
-function evForm(){
-  return `<details class="card" ${S.openEv?'open':''} id="evDet"><summary><b>Agregar algo con hora</b> <span class="muted">(gym, estudio, citas, lo que sea)</span></summary>
-  <form class="form" id="fEvento" style="margin-top:12px"><label style="grid-column:1/-1">Qué es<input id="eTit" required placeholder="Ej. Gym, Estudiar Fisiología, Cita médica"></label>
-  <label>Categoría<select id="eCat">${CATS.map(([c])=>`<option>${c}</option>`).join('')}</select></label>
-  <label>Fecha<input type="date" id="eFecha" value="${S.selDate}"></label>
-  <label>Inicio<input type="time" id="eIni" required value="18:00"></label><label>Fin<input type="time" id="eFin" value="19:00"></label>
-  <label>Aviso<select id="eAv">${avOpts('',S.cfg.avisoEventos)}</select></label>
-  <label class="chk"><input type="checkbox" id="eRep"> Repetir cada semana</label>
-  <button class="pri">Agregar</button></form></details>`;
+function evForm(e){
+  const sel=(a,b)=>a===b?'selected':'';
+  const form=`<form class="form" id="fEvento" data-id="${e?esc(e.id):''}" style="margin-top:12px"><label style="grid-column:1/-1">Qué es<input id="eTit" required value="${esc(e?.titulo||'')}" placeholder="Ej. Gym, Estudiar Fisiología, Cita médica"></label>
+  <label>Categoría<select id="eCat">${CATS.map(([c])=>`<option ${sel(e?.cat,c)}>${c}</option>`).join('')}</select></label>
+  <label>${e?.semanal?'Desde':'Fecha'}<input type="date" id="eFecha" value="${esc(e?(e.semanal?e.desde:e.fecha)||S.selDate:S.selDate)}"></label>
+  <label>Inicio<input type="time" id="eIni" required value="${esc(e?.inicio||'18:00')}"></label><label>Fin<input type="time" id="eFin" value="${esc(e?e.fin:'19:00')}"></label>
+  <label>Aviso<select id="eAv">${avOpts(e?e.aviso:'',S.cfg.avisoEventos)}</select></label>
+  <label class="chk"><input type="checkbox" id="eRep" ${e?.semanal?'checked':''}> Repetir cada semana</label>
+  <div style="grid-column:1/-1"><span class="muted">Color</span>${picker('eCol',e?.color||'',catColor(e?.cat||CATS[0][0]))}</div>
+  <div class="chips" style="grid-column:1/-1"><button class="pri">${e?'Guardar cambios':'Agregar'}</button>${e?`<button type="button" data-act="cancelE">Cancelar</button><button type="button" data-act="delE" data-id="${esc(e.id)}" style="color:var(--pink)">Borrar</button>`:''}</div></form>`;
+  if(e)return `<section class="card" id="editBox"><h3>Editar: ${esc(e.titulo)}</h3>${form}</section>`;
+  return `<details class="card" ${S.openEv?'open':''} id="evDet"><summary><b>Agregar algo con hora</b> <span class="muted">(gym, estudio, citas, lo que sea)</span></summary>${form}</details>`;
 }
 const dueLi=x=>`<li class="${x.hecho?'done':''}"><button class="check ${x.hecho?'on':''}" data-act="doneD" data-id="${esc(x.id)}" aria-label="Marcar hecho">${x.hecho?'✓':''}</button><span class="grow"><span class="t"><b>${esc(x.titulo)}</b></span><br><span class="muted"><span class="dot" style="background:${esc(matColor(x.materia))};width:9px;height:9px"></span> ${esc(matName(x.materia))} · ${esc(x.tipo||'Deber')} · ${x.fecha?esc(dueLabel(x.fecha)):'Sin fecha'}</span></span><button class="x" data-act="delD" data-id="${esc(x.id)}" aria-label="Borrar">×</button></li>`;
 function pillsBlock(f){
@@ -362,7 +372,7 @@ function monthCal(){
   let rows='';
   for(let w=0;w<6;w++){const ws=addD(start,w*7);if(w>3&&parse(ws).getMonth()!==m-1)break;
     rows+=Array.from({length:7},(_,i)=>{const s=addD(ws,i),out=parse(s).getMonth()!==m-1;
-      const due=S.deberes.some(x=>!x.hecho&&x.fecha===s),cs=[...clsOn(s).map(c=>matColor(c.materia)),...evOn(s).map(e=>catColor(e.cat))];
+      const due=S.deberes.some(x=>!x.hecho&&x.fecha===s),cs=[...clsOn(s).map(clsColor),...evOn(s).map(evColor)];
       return `<button class="cd ${out?'out':''} ${s===t?'tod':''} ${s===S.selDate?'sel':''}" data-act="pick" data-d="${s}" aria-label="${nice(s)}">${parse(s).getDate()}<i>${cs.slice(0,3).map(c=>`<em style="background:${esc(c)}"></em>`).join('')}${due?'<em class="due"></em>':''}</i></button>`}).join('')+`<span class="wk">S${isoWeek(ws)}</span>`;
   }
   return `<div class="mhead"><button class="ghost rnd" data-act="mon" data-n="-1" aria-label="Mes anterior">‹</button><span class="mpill">${MESES[m-1][0].toUpperCase()+MESES[m-1].slice(1)} ${y}</span><button class="ghost rnd" data-act="mon" data-n="1" aria-label="Mes siguiente">›</button></div>
@@ -370,8 +380,8 @@ function monthCal(){
   <p class="muted" style="margin:8px 0 0;font-size:13px">Puntos de color: clases y actividades de ese día. Punto oscuro: un deber que se entrega.</p>`;
 }
 function timeline(s){
-  const items=clsOn(s).map(c=>({t:c.inicio,html:`<div class="ev" style="--c:${esc(matColor(c.materia))}"><b>${esc(matName(c.materia))}${c.tipo?' · '+esc(c.tipo):''}</b><span>${c.aula?esc(c.aula)+' · ':''}${esc(c.inicio)}–${esc(c.fin)}${bell(clsAviso(c))}</span></div>`}));
-  for(const e of evOn(s))items.push({t:e.inicio,html:`<div class="ev" style="--c:${esc(catColor(e.cat))}"><b style="padding-right:24px">${esc(e.titulo)}</b><span>${esc(e.cat||'')} · ${esc(e.inicio)}${e.fin?'–'+esc(e.fin):''}${e.semanal?' · cada '+DIAS[+e.dia].toLowerCase():''}${bell(evAviso(e))}</span><button class="x" data-act="delE" data-id="${esc(e.id)}" aria-label="Borrar">×</button></div>`});
+  const items=clsOn(s).map(c=>({t:c.inicio,html:`<div class="ev tap" data-act="editC" data-id="${esc(c.id)}" style="--c:${esc(clsColor(c))}"><b>${esc(matName(c.materia))}${c.tipo?' · '+esc(c.tipo):''}</b><span>${c.aula?esc(c.aula)+' · ':''}${esc(c.inicio)}–${esc(c.fin)}${bell(clsAviso(c))}</span></div>`}));
+  for(const e of evOn(s))items.push({t:e.inicio,html:`<div class="ev tap" data-act="editE" data-id="${esc(e.id)}" style="--c:${esc(evColor(e))}"><b style="padding-right:24px">${esc(e.titulo)}</b><span>${esc(e.cat||'')} · ${esc(e.inicio)}${e.fin?'–'+esc(e.fin):''}${e.semanal?' · cada '+DIAS[+e.dia].toLowerCase():''}${bell(evAviso(e))}</span><span class="x" aria-hidden="true" style="position:absolute;top:6px;right:10px;font-size:14px">✎</span></div>`});
   if(s===today())items.push({t:nowHM(),now:true});
   items.sort((a,b)=>a.t.localeCompare(b.t));
   const due=S.deberes.filter(x=>x.fecha===s);
@@ -396,7 +406,7 @@ function weekView(){
   <div class="scroll"><div class="wv">
     <div class="wvh"><span></span>${days.map(s=>`<button class="wd ${s===t?'tod':''} ${s===S.selDate?'sel':''}" data-act="pick" data-d="${s}"><small>${DIAS[parse(s).getDay()].slice(0,3)}</small>${parse(s).getDate()}</button>`).join('')}</div>
     <div class="wvb"><div class="hcol">${hrs.map(h=>`<span>${pad(h)}:00</span>`).join('')}</div>
-    ${days.map(s=>`<div class="dcol">${S.deberes.filter(x=>x.fecha===s&&!x.hecho).map(x=>`<div class="dchip" style="--c:${esc(matColor(x.materia))}">${esc(x.titulo)}</div>`).join('')}${lay(s).map(({k,o,l,w})=>k==='c'?`<div class="blk" style="--c:${esc(matColor(o.materia))};${pos(o.inicio,o.fin)};left:calc(${l}% + 3px);width:calc(${w}% - 6px);right:auto"><b>${esc(matName(o.materia))}</b><span>${esc(o.tipo||'')}${o.aula?' · '+esc(o.aula):''}</span><span>${esc(o.inicio)}–${esc(o.fin)}</span><button class="x" data-act="editC" data-id="${esc(o.id)}" aria-label="Editar clase">✎</button></div>`:`<div class="blk act" style="--c:${esc(catColor(o.cat))};${pos(o.inicio,o.fin)};left:calc(${l}% + 3px);width:calc(${w}% - 6px);right:auto"><b>${esc(o.titulo)}</b><span>${esc(o.inicio)}${o.fin?'–'+esc(o.fin):''}</span><button class="x" data-act="delE" data-id="${esc(o.id)}" aria-label="Borrar">×</button></div>`).join('')}${s===t&&nowM>H0*60&&nowM<H1*60?`<div class="nowbar" style="top:${(nowM-H0*60)/((H1-H0)*60)*100}%"></div>`:''}</div>`).join('')}
+    ${days.map(s=>`<div class="dcol">${S.deberes.filter(x=>x.fecha===s&&!x.hecho).map(x=>`<div class="dchip" style="--c:${esc(matColor(x.materia))}">${esc(x.titulo)}</div>`).join('')}${lay(s).map(({k,o,l,w})=>k==='c'?`<div class="blk" data-act="editC" data-id="${esc(o.id)}" style="--c:${esc(clsColor(o))};${pos(o.inicio,o.fin)};left:calc(${l}% + 3px);width:calc(${w}% - 6px);right:auto"><b>${esc(matName(o.materia))}</b><span>${esc(o.tipo||'')}${o.aula?' · '+esc(o.aula):''}</span><span>${esc(o.inicio)}–${esc(o.fin)}</span></div>`:`<div class="blk act" data-act="editE" data-id="${esc(o.id)}" style="--c:${esc(evColor(o))};${pos(o.inicio,o.fin)};left:calc(${l}% + 3px);width:calc(${w}% - 6px);right:auto"><b>${esc(o.titulo)}</b><span>${esc(o.inicio)}${o.fin?'–'+esc(o.fin):''}</span></div>`).join('')}${s===t&&nowM>H0*60&&nowM<H1*60?`<div class="nowbar" style="top:${(nowM-H0*60)/((H1-H0)*60)*100}%"></div>`:''}</div>`).join('')}
     </div></div></div>`;
 }
 function waterBlock(f){const d=day(f),n=Math.max(S.cfg.aguaMeta,d.agua);return `<div class="water">${Array.from({length:n},(_,i)=>`<button class="glass ${i<d.agua?'on':''}" data-act="water" data-n="${i+1}" data-f="${f}" aria-label="${i+1} vasos"></button>`).join('')}<button class="ghost" data-act="water" data-n="${n+1}" data-f="${f}" style="min-height:50px">+1</button></div>`}
@@ -411,6 +421,7 @@ function clsForm(c){
       <label>Inicio<input type="time" id="cIni" required value="${esc(c?.inicio||'07:00')}"></label><label>Fin<input type="time" id="cFin" required value="${esc(c?.fin||'09:00')}"></label>
       <label>Aula<input id="cAula" placeholder="Ej. B-204" value="${esc(c?.aula||'')}"></label>
       <label>Aviso<select id="cAv">${avOpts(c?.aviso??'',S.cfg.avisoClases)}</select></label>
+      <div style="grid-column:1/-1"><span class="muted">Color${c?'':' (Auto = el de la materia)'}</span>${picker('cCol',c?.color||'',c?matColor(c.materia):'#d9d6e0')}</div>
       <button class="pri" ${S.materias.length?'':'disabled'}>${c?'Guardar cambios':'Agregar'}</button>${c?`<button type="button" data-act="cancelC">Cancelar</button><button type="button" data-act="delC" data-id="${esc(c.id)}" style="color:var(--pink)">Borrar clase</button>`:''}</form>`;
 }
 function vUees(){
@@ -420,8 +431,9 @@ function vUees(){
   const needMat=!S.materias.length?`<p class="muted">Primero agrega tus materias en la pestaña <a href="#" data-act="usub" data-v="materias">Materias</a>.</p>`:'';
   if(S.uSub==='horario'){
     const ec=S.editCls&&S.clases.find(c=>c.id===S.editCls);
-    body=`<div class="lcol">${ec?`<section class="card" id="editBox"><h3>Editar clase: ${esc(matName(ec.materia))}</h3>${clsForm(ec)}</section>`:''}<section class="card">${weekView()}</section><div class="two"><section class="card">${monthCal()}</section><section class="card">${timeline(S.selDate)}</section></div><details class="card" style="margin-top:16px"><summary><b>Agregar una clase</b></summary><div style="margin-top:12px">${needMat}
-      ${ec?'<p class="muted">Termina de editar la clase de arriba primero.</p>':clsForm(null)}</div></details>${evForm()}</div>`;
+    const ee=!ec&&S.editEv&&S.eventos.find(x=>x.id===S.editEv);
+    body=`<div class="lcol">${ec?`<section class="card" id="editBox"><h3>Editar clase: ${esc(matName(ec.materia))}</h3>${clsForm(ec)}</section>`:''}${ee?evForm(ee):''}<section class="card">${weekView()}</section><div class="two"><section class="card">${monthCal()}</section><section class="card">${timeline(S.selDate)}</section></div><details class="card" style="margin-top:16px"><summary><b>Agregar una clase</b></summary><div style="margin-top:12px">${needMat}
+      ${ec?'<p class="muted">Termina de editar la clase de arriba primero.</p>':clsForm(null)}</div></details>${ee||ec?'':evForm()}</div>`;
   }else if(S.uSub==='deberes'){
     const t=today();
     let list=S.deberes.slice();
@@ -452,7 +464,7 @@ function matCard(m){
   const ncl=S.clases.filter(c=>c.materia===m.id);
   if(S.editMat===m.id)return `<section class="card mat" style="--c:${esc(m.color)}"><h3>Editar materia</h3>
     <form class="form" id="fEditMat" data-id="${esc(m.id)}" style="grid-template-columns:minmax(0,1fr)"><label>Nombre<input id="emNom" required value="${esc(m.nombre)}"></label><label>Profesor/a<input id="emProf" value="${esc(m.prof||'')}"></label>
-    <label>Color<select id="emCol">${COLORS.map((c,i)=>`<option value="${c}" ${m.color===c?'selected':''}>${COLN[i]}</option>`).join('')}</select></label>
+    <div><span class="muted">Color (lo usan todas sus clases)</span>${picker('emCol',m.color,m.color).replace(/<label class="swi auto"[\s\S]*?<\/label>/,'')}</div>
     <label>Notas<textarea id="emNotas" placeholder="Correo del profe, cómo califica, link del aula virtual…" style="min-height:70px">${esc(m.notas||'')}</textarea></label>
     <div class="chips"><button class="pri">Guardar</button><button type="button" data-act="cancelM">Cancelar</button></div></form>
     ${ncl.length?`<p class="muted" style="margin:12px 0 6px">Clases de esta materia (toca para editar hora, aula o aviso):</p><div class="chips">${ncl.map(c=>`<button class="chip" data-act="editC" data-id="${esc(c.id)}">${DIAS[+c.dia].slice(0,3)} ${esc(c.inicio)}</button>`).join('')}</div>`:''}</section>`;
@@ -609,9 +621,11 @@ document.addEventListener('click',async e=>{
   else if(a==='doneD'){const x=S.deberes.find(y=>y.id===b.dataset.id);if(x){const {id,...r}=x;put('deberes',id,{...r,hecho:!x.hecho})}}
   else if(a==='delD'){del('deberes',b.dataset.id)}
   else if(a==='delC'){if(b.dataset.sure){S.editCls=null;del('clases',b.dataset.id)}else{b.dataset.sure='1';b.textContent='¿Seguro? Toca otra vez'}}
-  else if(a==='editC'){S.editCls=b.dataset.id;S.uSub='horario';if(S.view!=='uees')location.hash='uees';else{render(true)};setTimeout(()=>$('#editBox')?.scrollIntoView({behavior:'smooth',block:'center'}),50)}
+  else if(a==='editE'){S.editEv=b.dataset.id;S.editCls=null;S.uSub='horario';if(S.view!=='uees')location.hash='uees';else{render(true)};setTimeout(()=>$('#editBox')?.scrollIntoView({behavior:'smooth',block:'center'}),50)}
+  else if(a==='cancelE'){S.editEv=null;render(true)}
+  else if(a==='editC'){S.editEv=null;S.editCls=b.dataset.id;S.uSub='horario';if(S.view!=='uees')location.hash='uees';else{render(true)};setTimeout(()=>$('#editBox')?.scrollIntoView({behavior:'smooth',block:'center'}),50)}
   else if(a==='cancelC'){S.editCls=null;render(true)}
-  else if(a==='delE'){if(b.dataset.sure){del('eventos',b.dataset.id)}else{b.dataset.sure='1';b.textContent='¿Borrar?';b.style.fontSize='13px';b.style.width='auto';b.style.padding='0 8px'}}
+  else if(a==='delE'){if(b.dataset.sure){S.editEv=null;del('eventos',b.dataset.id)}else{b.dataset.sure='1';b.textContent='¿Borrar?';b.style.fontSize='13px';b.style.width='auto';b.style.padding='0 8px'}}
   else if(a==='editM'){S.editMat=b.dataset.id;render(true)}
   else if(a==='cancelM'){S.editMat=null;render(true)}
   else if(a==='delM'){if(b.dataset.sure){del('materias',b.dataset.id)}else{b.dataset.sure='1';b.textContent='¿Borrar?';b.style.fontSize='14px';b.style.width='auto'}}
@@ -628,7 +642,8 @@ document.addEventListener('click',async e=>{
 $('#lb').addEventListener('click',()=>$('#lb').close());
 
 document.addEventListener('input',e=>{
-  const t=e.target,f=t.dataset.f;if(!f)return;
+  const t=e.target;if(t.classList&&t.classList.contains('swc')){const r=t.parentElement.querySelector('input[type=radio]');if(r)r.checked=true;t.style.background=t.value;return}
+  const f=t.dataset.f;if(!f)return;
   if(t.dataset.meal){const k=t.dataset.meal;editDay(f,d=>{d.comidas[k]=d.comidas[k]||{txt:'',ok:''};d.comidas[k].txt=t.value},800)}
   else if(t.id==='notasComida')editDay(f,d=>{d.notasComida=t.value},800);
   else if(t.id==='journal')editDay(f,d=>{d.journal=t.value},800);
@@ -662,14 +677,16 @@ const avVal=id=>{const v=$(id).value;return v===''?'':+v};
 document.addEventListener('submit',e=>{
   e.preventDefault();const id=e.target.id;
   if(id==='fClase'){if(!$('#cMat').value)return;if($('#cFin').value<=$('#cIni').value)return note('La hora de fin debe ser después del inicio.');
-    const data={materia:$('#cMat').value,tipo:$('#cTipo').value,dia:+$('#cDia').value,inicio:$('#cIni').value,fin:$('#cFin').value,aula:$('#cAula').value.trim(),aviso:avVal('#cAv')};
+    const data={materia:$('#cMat').value,tipo:$('#cTipo').value,dia:+$('#cDia').value,inicio:$('#cIni').value,fin:$('#cFin').value,aula:$('#cAula').value.trim(),aviso:avVal('#cAv'),color:pickVal('cCol')};
     const cid=e.target.dataset.id;if(cid){put('clases',cid,data);S.editCls=null;note('Clase guardada')}else{add('clases',data);$('#cAula').value=''}}
   else if(id==='fDeber'){const t=$('#dTit').value.trim();if(!t)return;add('deberes',{titulo:t,materia:$('#dMat').value,tipo:$('#dTipo').value,fecha:$('#dFecha').value,hecho:false,creado:Date.now()});$('#dTit').value='';$('#dTit').focus()}
   else if(id==='fMat'){const n=$('#mNom').value.trim();if(!n)return;add('materias',{nombre:n,prof:$('#mProf').value.trim(),color:$('#mCol').value,archivos:[],creado:Date.now()});$('#mNom').value='';$('#mProf').value=''}
-  else if(id==='fEditMat'){const m=matById(e.target.dataset.id),n=$('#emNom').value.trim();if(!m||!n)return;const {id:mid,...r}=m;put('materias',mid,{...r,nombre:n,prof:$('#emProf').value.trim(),color:$('#emCol').value,notas:$('#emNotas').value.trim()});S.editMat=null;note('Materia guardada')}
+  else if(id==='fEditMat'){const m=matById(e.target.dataset.id),n=$('#emNom').value.trim();if(!m||!n)return;const {id:mid,...r}=m;put('materias',mid,{...r,nombre:n,prof:$('#emProf').value.trim(),color:pickVal('emCol')||m.color,notas:$('#emNotas').value.trim()});S.editMat=null;note('Materia guardada')}
   else if(id==='fEvento'){const t=$('#eTit').value.trim(),fe=$('#eFecha').value,ini=$('#eIni').value,fin=$('#eFin').value;if(!t||!fe||!ini)return note('Pon qué es, la fecha y la hora.');if(fin&&fin<=ini)return note('La hora de fin debe ser después del inicio.');
-    const rep=$('#eRep').checked;add('eventos',{titulo:t,cat:$('#eCat').value,inicio:ini,fin,aviso:avVal('#eAv'),semanal:rep,dia:parse(fe).getDay(),desde:fe,fecha:rep?'':fe,creado:Date.now()});
-    $('#eTit').value='';S.selDate=fe;S.calMonth=fe.slice(0,7);note(rep?'Agregado cada '+DIAS[parse(fe).getDay()].toLowerCase():'Agregado al '+nice(fe))}
+    const rep=$('#eRep').checked,eid=e.target.dataset.id,old=eid&&S.eventos.find(x=>x.id===eid);
+    const data={titulo:t,cat:$('#eCat').value,inicio:ini,fin,aviso:avVal('#eAv'),semanal:rep,dia:parse(fe).getDay(),desde:fe,fecha:rep?'':fe,color:pickVal('eCol'),creado:old?.creado||Date.now()};
+    if(old){put('eventos',eid,data);S.editEv=null;note('Guardado');render(true)}
+    else{add('eventos',data);$('#eTit').value='';S.selDate=fe;S.calMonth=fe.slice(0,7);note(rep?'Agregado cada '+DIAS[parse(fe).getDay()].toLowerCase():'Agregado al '+nice(fe))}}
 });
 
 /* ---------- boot ---------- */
