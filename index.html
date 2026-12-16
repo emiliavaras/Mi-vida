@@ -245,7 +245,7 @@ const COLN=['Lila','Rosa','Celeste','Amarillo','Menta','Durazno','Lavanda','Ciel
 const BOARDS=['Pintar / dibujar','Fotografía','Comprar','Ropa','Decoración','Otro'];
 const FEEL=['Con energía','Llena','Bien','Cansada','Hinchada','Con náuseas','Con ansiedad','Con hambre'];
 const MOODS=[['1','Muy mal'],['2','Mal'],['3','Normal'],['4','Bien'],['5','Increíble']];
-const CATS=[['Personal','#ffb6d0'],['Gym','#b8f0d8'],['Estudio','#a8dcff'],['UEES','#c9b6ff'],['Salud','#ffd2b0'],['Creative','#fff0a0'],['Shopping','#e0c8ff'],['Otro','#d9d6e0']];
+const CATS=[['Estudio','#c9b6ff'],['Gym','#fff0a0'],['Personal','#ffb6d0'],['Salud','#b8f0d8'],['UEES','#a8dcff'],['Creative','#ffd2b0'],['Shopping','#e0c8ff'],['Otro','#d9d6e0']];
 const catColor=c=>(CATS.find(x=>x[0]===c)||CATS[CATS.length-1])[1];
 const AVISOS=[[-1,'Sin aviso'],[0,'A la hora'],[5,'5 min antes'],[10,'10 min antes'],[15,'15 min antes'],[30,'30 min antes'],[45,'45 min antes'],[60,'1 hora antes'],[90,'1 hora y media antes'],[120,'2 horas antes'],[1440,'1 día antes']];
 const avLabel=m=>(AVISOS.find(a=>a[0]===+m)||[0,m+' min antes'])[1];
