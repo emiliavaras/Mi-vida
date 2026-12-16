@@ -183,7 +183,7 @@ dialog img{display:block;max-width:100%;max-height:80vh}
 .hcol span{font-size:11px;font-weight:700;color:var(--mute);transform:translateY(-7px)}
 .dcol{position:relative;border-radius:14px;background:repeating-linear-gradient(to bottom,var(--soft) 0 1px,transparent 1px calc(100%/14))}
 .blk{position:absolute;left:3px;right:3px;border-radius:12px;padding:6px 8px;background:color-mix(in srgb,var(--c) 75%,#fff);color:#221a33;font-size:12px;display:grid;align-content:start;gap:1px;overflow:hidden;line-height:1.25}
-.blk b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:16px}
+.blk b{font-size:12.5px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;padding-right:16px;word-break:break-word}
 .blk.act{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c) 75%,#fff) 0 8px,color-mix(in srgb,var(--c) 60%,#fff) 8px 16px)}
 .tile.t3{grid-column:1/-1}.tile.t3 .pills{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}.tile.t3{min-height:0}
 .two{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
@@ -379,6 +379,13 @@ function timeline(s){
   ${due.map(x=>`<div class="ev due ${x.hecho?'done':''}" style="--c:${esc(matColor(x.materia))}"><b>Entrega: ${esc(x.titulo)}</b><span>${esc(matName(x.materia))} · ${esc(x.tipo||'Deber')}${x.hecho?' · hecho':''}</span></div>`).join('')}
   ${items.length&&!(items.length===1&&items[0].now)?`<div class="tl">${items.map(i=>i.now?`<div class="nowl"><span>${i.t}</span></div>`:`<div class="tr"><span class="tt">${esc(i.t)}</span>${i.html}</div>`).join('')}</div>`:`<p class="muted">Nada con hora este día.</p>`}`;
 }
+function lay(s){
+  const it=[...clsOn(s).map(o=>({k:'c',o})),...evOn(s).map(o=>({k:'e',o}))].map(x=>({...x,a:toMin(x.o.inicio),b:toMin(x.o.fin)||toMin(x.o.inicio)+60})).sort((x,y)=>x.a-y.a||y.b-x.b);
+  let grp=[],end=-1;const out=[];
+  const flush=()=>{const cols=[];for(const x of grp){let c=cols.findIndex(e=>e<=x.a);if(c<0){c=cols.length;cols.push(0)}cols[c]=x.b;x.c=c}for(const x of grp){x.w=100/cols.length;x.l=x.c*x.w;out.push(x)}grp=[]};
+  for(const x of it){if(x.a>=end&&grp.length)flush();grp.push(x);end=Math.max(end,x.b)}
+  if(grp.length)flush();return out;
+}
 function weekView(){
   const ws=monday(S.selDate),days=Array.from({length:7},(_,i)=>addD(ws,i)),H0=7,H1=21,t=today();
   const hrs=Array.from({length:H1-H0},(_,i)=>H0+i);
@@ -389,7 +396,7 @@ function weekView(){
   <div class="scroll"><div class="wv">
     <div class="wvh"><span></span>${days.map(s=>`<button class="wd ${s===t?'tod':''} ${s===S.selDate?'sel':''}" data-act="pick" data-d="${s}"><small>${DIAS[parse(s).getDay()].slice(0,3)}</small>${parse(s).getDate()}</button>`).join('')}</div>
     <div class="wvb"><div class="hcol">${hrs.map(h=>`<span>${pad(h)}:00</span>`).join('')}</div>
-    ${days.map(s=>`<div class="dcol">${S.deberes.filter(x=>x.fecha===s&&!x.hecho).map(x=>`<div class="dchip" style="--c:${esc(matColor(x.materia))}">${esc(x.titulo)}</div>`).join('')}${clsOn(s).map(c=>`<div class="blk" style="--c:${esc(matColor(c.materia))};${pos(c.inicio,c.fin)}"><b>${esc(matName(c.materia))}</b><span>${esc(c.tipo||'')}${c.aula?' · '+esc(c.aula):''}</span><span>${esc(c.inicio)}–${esc(c.fin)}</span><button class="x" data-act="editC" data-id="${esc(c.id)}" aria-label="Editar clase">✎</button></div>`).join('')}${evOn(s).map(e=>`<div class="blk act" style="--c:${esc(catColor(e.cat))};${pos(e.inicio,e.fin)}"><b>${esc(e.titulo)}</b><span>${esc(e.inicio)}${e.fin?'–'+esc(e.fin):''}</span><button class="x" data-act="delE" data-id="${esc(e.id)}" aria-label="Borrar">×</button></div>`).join('')}${s===t&&nowM>H0*60&&nowM<H1*60?`<div class="nowbar" style="top:${(nowM-H0*60)/((H1-H0)*60)*100}%"></div>`:''}</div>`).join('')}
+    ${days.map(s=>`<div class="dcol">${S.deberes.filter(x=>x.fecha===s&&!x.hecho).map(x=>`<div class="dchip" style="--c:${esc(matColor(x.materia))}">${esc(x.titulo)}</div>`).join('')}${lay(s).map(({k,o,l,w})=>k==='c'?`<div class="blk" style="--c:${esc(matColor(o.materia))};${pos(o.inicio,o.fin)};left:calc(${l}% + 3px);width:calc(${w}% - 6px);right:auto"><b>${esc(matName(o.materia))}</b><span>${esc(o.tipo||'')}${o.aula?' · '+esc(o.aula):''}</span><span>${esc(o.inicio)}–${esc(o.fin)}</span><button class="x" data-act="editC" data-id="${esc(o.id)}" aria-label="Editar clase">✎</button></div>`:`<div class="blk act" style="--c:${esc(catColor(o.cat))};${pos(o.inicio,o.fin)};left:calc(${l}% + 3px);width:calc(${w}% - 6px);right:auto"><b>${esc(o.titulo)}</b><span>${esc(o.inicio)}${o.fin?'–'+esc(o.fin):''}</span><button class="x" data-act="delE" data-id="${esc(o.id)}" aria-label="Borrar">×</button></div>`).join('')}${s===t&&nowM>H0*60&&nowM<H1*60?`<div class="nowbar" style="top:${(nowM-H0*60)/((H1-H0)*60)*100}%"></div>`:''}</div>`).join('')}
     </div></div></div>`;
 }
 function waterBlock(f){const d=day(f),n=Math.max(S.cfg.aguaMeta,d.agua);return `<div class="water">${Array.from({length:n},(_,i)=>`<button class="glass ${i<d.agua?'on':''}" data-act="water" data-n="${i+1}" data-f="${f}" aria-label="${i+1} vasos"></button>`).join('')}<button class="ghost" data-act="water" data-n="${n+1}" data-f="${f}" style="min-height:50px">+1</button></div>`}
