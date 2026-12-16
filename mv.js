@@ -132,6 +132,7 @@
   /* login */
   let resolveReady; const ready = new Promise(r => resolveReady = r);
   function loginScreen(msg) {
+    if (!document.body) return addEventListener('DOMContentLoaded', () => loginScreen(msg), { once: true });
     let el = document.getElementById('mvLogin');
     if (!el) {
       el = document.createElement('div'); el.id = 'mvLogin';
@@ -176,7 +177,7 @@
     if (session) start(session);
     else if (ev === 'SIGNED_OUT') { try { localStorage.removeItem(LS) } catch (e) {} location.reload() }
   });
-  sb.auth.getSession().then(({ data }) => { if (!data.session) loginScreen() });
+  sb.auth.getSession().then(({ data }) => { if (data.session) start(data.session); else loginScreen() }).catch(() => loginScreen('No se pudo conectar. Revisa tu internet.'));
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
