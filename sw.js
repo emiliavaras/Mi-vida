@@ -1,5 +1,5 @@
 /* Mi vida: funciona sin internet y muestra los avisos */
-const V = 'mv-v1';
+const V = 'mv-v2';
 const SHELL = ['./', 'index.html', 'mv.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).catch(() => {})); self.skipWaiting() });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())) });
