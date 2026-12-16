@@ -3,6 +3,7 @@
    así el resto de la app queda igual. También maneja login, modo offline y avisos push. */
 (() => {
   const CFG = window.MV_CONFIG;
+  if (!window.supabase) { addEventListener('DOMContentLoaded', () => { const s = document.getElementById('status'); if (s) s.textContent = 'No se pudo conectar. Toca aquí para reintentar.' }); window.claude = { use: async () => null }; return }
   const sb = supabase.createClient(CFG.url, CFG.anon, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
   const LS = 'mv-cache-v1';
   const cache = new Map();           // "col/id" -> data
@@ -10,6 +11,7 @@
   let uid = null, fromCache = true;
 
   const key = (c, i) => c + '/' + i;
+  const stable = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, k2) => (o[k2] = x[k2], o), {}) : x);
   const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
   function loadLocal() {
     try { const j = JSON.parse(localStorage.getItem(LS) || 'null'); if (j && j.uid === uid) { for (const [k, v] of j.rows) cache.set(k, v); return true } } catch (e) {}
@@ -70,16 +72,22 @@
       for (const r of data) fresh.set(key(r.col, r.id), r.data);
       if (data.length < 1000) break;
     }
+    // solo avisa a las secciones que cambiaron
+    const changed = new Set();
+    for (const [k, v] of fresh) { const o = cache.get(k); if (o === undefined || stable(o) !== stable(v)) changed.add(k.split('/')[0]) }
+    for (const k of cache.keys()) if (!fresh.has(k)) changed.add(k.split('/')[0]);
     cache.clear(); for (const [k, v] of fresh) cache.set(k, v);
-    fromCache = false; saveLocal(); notify();
+    const wasCache = fromCache; fromCache = false; saveLocal();
+    if (wasCache) notify(); else for (const c of changed) notify(c);
   }
   function live() {
     sb.channel('docs-' + uid).on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: 'owner=eq.' + uid }, p => {
       if (p.eventType === 'DELETE') { if (p.old && p.old.col) { cache.delete(key(p.old.col, p.old.id)); notify(p.old.col) } else pullAll().catch(() => {}) }
-      else { const r = p.new; cache.set(key(r.col, r.id), r.data); notify(r.col) }
+      else { const r = p.new, k = key(r.col, r.id); if (stable(cache.get(k)) === stable(r.data)) return; cache.set(k, r.data); notify(r.col) }
       saveLocal();
     }).subscribe();
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pullAll().catch(() => {}) });
+    let lastPull = Date.now();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - lastPull > 15000) { lastPull = Date.now(); pullAll().catch(() => {}) } });
     addEventListener('online', () => pullAll().catch(() => {}));
   }
 
@@ -154,7 +162,13 @@
     uid = session.user.id; window.MV.email = session.user.email;
     document.getElementById('mvLogin')?.remove();
     const had = loadLocal();
-    try { await pullAll() } catch (e) { if (!had) { setTimeout(() => start2(session), 4000); uid = null; return } }
+    if (had) {
+      // abre al instante con lo guardado en el dispositivo y se actualiza por detrás
+      live(); resolveReady();
+      pullAll().catch(() => {});
+      return;
+    }
+    try { await pullAll() } catch (e) { uid = null; setTimeout(() => start2(session), 4000); return }
     live(); resolveReady();
   }
   const start2 = s => start(s);

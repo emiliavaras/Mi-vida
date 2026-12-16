@@ -13,6 +13,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;
@@ -25,7 +26,8 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{background:linear-gradient(180deg,#ffd9e6 0,#ffe9f0 35%,#fffaf7 75%,#fffdfb 100%) fixed;min-height:100vh;color:var(--ink);font:16px/1.5 "Manrope",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,#ffd9e6 0,#ffe9f0 35%,#fffaf7 75%,#fffdfb 100%);pointer-events:none}
+body{background:#fffaf7;min-height:100vh;color:var(--ink);font:16px/1.5 "Manrope",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 h1,h2,h3{font-weight:700;line-height:1.08;margin:0;letter-spacing:-.025em}
 h1{font-size:clamp(30px,4.5vw,44px)}h2{font-size:clamp(24px,3.4vw,32px)}h3{font-size:18px}
 button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
@@ -56,7 +58,7 @@ nav a.on .bd{background:rgba(255,255,255,.18);color:inherit}
 @media(max-width:860px){.app{grid-template-columns:minmax(0,1fr);gap:14px}.side{position:static}.side .tip,.side .big2{display:none}nav{display:flex;overflow-x:auto;scrollbar-width:none;padding-bottom:6px}nav a{flex:none}}
 main{min-width:0}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
-.card{background:var(--card);border-radius:26px;padding:20px;border:1px solid var(--line);box-shadow:var(--sh);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.card{background:var(--card);border-radius:26px;padding:20px;border:1px solid var(--line);box-shadow:var(--sh)}
 .card h3{margin-bottom:12px;display:flex;align-items:center;gap:8px}
 .dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
 .muted{color:var(--mute);font-size:14px}
@@ -131,7 +133,7 @@ main{min-width:0}
 .note{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-size:14px;z-index:9;display:none;max-width:calc(100% - 32px)}
 .note.on{display:block}
 dialog{border:0;border-radius:24px;padding:0;max-width:min(92vw,900px);background:var(--card);color:var(--ink)}
-dialog::backdrop{background:#0008;backdrop-filter:blur(6px)}
+dialog::backdrop{background:#0009}
 dialog img{display:block;max-width:100%;max-height:80vh}
 .pills{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
 .slot{padding:12px;border-radius:20px;background:var(--soft)}
@@ -200,7 +202,7 @@ details summary{cursor:pointer}
 .bell{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.55)}
 .avis{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));margin-top:12px}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="lib/supabase.js"></script>
 <script src="config.js"></script>
 <script src="mv.js"></script>
 </head>
@@ -220,7 +222,7 @@ details summary{cursor:pointer}
   <div class="tip"><span class="pill-y">Tip</span><p style="margin:8px 0 0">Activa los avisos en la pestaña Avisos para que te recuerde tus pastillas, clases y deberes.</p></div>
 </aside>
 <div>
-<header class="head"><div><h1 id="today">Hoy</h1></div><span class="status" id="status">Conectando…</span></header>
+<header class="head"><div><h1 id="today">Hoy</h1></div><button class="status" id="status" data-act="reload" title="Actualizar" style="background:none;min-height:32px;padding:0 4px">Conectando…</button></header>
 <main id="main"></main>
 </div>
 </div>
@@ -553,6 +555,7 @@ function vAvisos(){
 }
 
 const VIEWS={hoy:vHoy,uees:vUees,comida:vComida,mente:vMente,creative:vCreative,avisos:vAvisos};
+let rq=0;const later=()=>{if(!rq)rq=requestAnimationFrame(()=>{rq=0;render()})};
 function render(force){
   const a=document.activeElement;
   if(!force&&a&&a.id&&$('#main').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=='file'&&a.type!=='date'){S.dirty=true;return}
@@ -570,7 +573,7 @@ function render(force){
 document.addEventListener('focusout',()=>setTimeout(()=>{if(S.dirty&&!$('#main').contains(document.activeElement))render(true)},0));
 function route(){const h=location.hash.slice(1);S.view=VIEWS[h]?h:'hoy';scrollTo(0,0);render(true);if(S.view==='avisos')refreshPush()}
 addEventListener('hashchange',route);
-async function refreshPush(){try{S.pushSt=await window.MV.pushState()}catch(e){S.pushSt='nosoporta'}render()}
+async function refreshPush(){try{S.pushSt=await window.MV.pushState()}catch(e){S.pushSt='nosoporta'}later()}
 
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
@@ -607,6 +610,7 @@ document.addEventListener('click',async e=>{
   else if(a==='zoom'){$('#lbimg').src=b.src;$('#lbimg').alt=b.alt;$('#lb').showModal()}
   else if(a==='pushOn'){b.disabled=true;b.textContent='Activando…';try{S.pushSt=await window.MV.enablePush();if(S.pushSt==='activo')note('Listo, los avisos están activados 💜');else if(S.pushSt==='denegado')note('No diste permiso. Puedes activarlo en Ajustes.')}catch(err){note('No se pudo activar los avisos.')}render(true)}
   else if(a==='pushTest'){b.disabled=true;note('Enviando…');note(await window.MV.testPush()?'Te mandé un aviso de prueba. Debería llegar en unos segundos.':'No se pudo mandar el aviso de prueba.');b.disabled=false}
+  else if(a==='reload'){location.reload()}
   else if(a==='logout'){e.preventDefault();window.MV.signOut()}
 });
 $('#lb').addEventListener('click',()=>$('#lb').close());
@@ -667,7 +671,7 @@ setInterval(()=>{if(S.view==='hoy'||S.view==='uees')render()},60000);
   const loadT=setTimeout(()=>status('Todavía cargando tus datos…'),10000);
   const done=()=>{clearTimeout(loadT);status('Al día')};
   const listen=(col,key,q)=>(q||db.collection(col)).onSnapshot(s=>{
-    S[key]=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)done();render();
+    S[key]=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)done();later();
   },()=>{clearTimeout(loadT);status('No se pudieron cargar algunos datos')});
   listen('materias','materias',db.collection('materias').orderBy('creado'));
   listen('clases','clases');
@@ -677,11 +681,11 @@ setInterval(()=>{if(S.view==='hoy'||S.view==='uees')render()},60000);
   listen('inspo','inspo',db.collection('inspo').orderBy('creado','desc'));
   let first=true;
   db.doc('ajustes/general').onSnapshot(s=>{const c=s.exists?s.data():{};S.cfg=Object.assign(structuredClone(DEFCFG),c,{am:[...(c.am||[])],pm:[...(c.pm||[])]});
-    if(first&&!s.metadata.fromCache){first=false;if(c.tz!==TZ){S.cfg.tz=TZ;saveCfg()}}render()},()=>{});
+    if(first&&!s.metadata.fromCache){first=false;if(c.tz!==TZ){S.cfg.tz=TZ;saveCfg()}}later()},()=>{});
   db.collection('dias').where('fecha','>=',addD(today(),-60)).onSnapshot(s=>{
     for(const d of s.docs){if(!pending[d.id])S.dias[d.id]=Object.assign(blankDay(d.id),structuredClone(d.data()))}
     if(!s.metadata.fromCache){for(const d of s.docs)known.add(d.id);for(let i=0;i<=60;i++)known.add(addD(today(),-i))}
-    render();
+    later();
   },()=>{});
   refreshPush();
 })();
